@@ -13,7 +13,7 @@ void load_item_names() {
     }
 
     FILE *file = fopen("items.txt", "r");
-    if (file == NULL) return; // Используем дефолт
+    if (file == NULL) return;
 
     int id;
     char name[MAX_NAME_LEN];
@@ -181,12 +181,12 @@ void write_diary() {
     char timestamp[64] = "unknown";
     if(local) strftime(timestamp, sizeof(timestamp), "%Y-%m-%d %H:%M:%S", local);
 
-    fprintf(file, "--- Diary Entry ---\n");
-    fprintf(file, "Hero: %s\n", player->name);
-    fprintf(file, "Game Time: Day %d, %02d:00\n", current_day, current_hour);
-    fprintf(file, "Real Time: %s\n", timestamp);
-    fprintf(file, "Gold: %d, HP: %d/%d\n", player->gold, player->health, player->max_health);
-    fprintf(file, "Inventory:\n");
+    fprintf(file, "--- Запись в дневнике ---\n");
+    fprintf(file, "Герой: %s\n", player->name);
+    fprintf(file, "Игровое время: Day %d, %02d:00\n", current_day, current_hour);
+    fprintf(file, "Настоящее время: %s\n", timestamp);
+    fprintf(file, "Золото: %d, HP: %d/%d\n", player->gold, player->health, player->max_health);
+    fprintf(file, "Инвентарь:\n");
     for (int i = 0; i < INVENTORY_SIZE; i++) {
         int id = player->inventory[i];
         if(id != 0) fprintf(file, "  Slot %d: %s\n", i, item_names[id]);
@@ -197,11 +197,10 @@ void write_diary() {
 }
 
 void count_resources() {
-    // Логика подсчета из input.txt остается прежней, но требует проверки на существование файлов
     FILE *input = fopen("input.txt", "r");
     if (!input) { printf("input.txt не найден.\n"); return; }
     
-    char names[MAX_ITEMS][MAX_NAME_LEN]; // Используем лимиты из player.h
+    char names[MAX_ITEMS][MAX_NAME_LEN]; 
     int totals[MAX_ITEMS] = {0};
     int count = 0;
     char name[MAX_NAME_LEN];
