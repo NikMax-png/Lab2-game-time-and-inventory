@@ -51,8 +51,8 @@ void create_player() {
 
     player->health = 100;
     player->max_health = 100;
-    player->stamina = 50;
-    player->max_stamina = 50;
+    player->stamina = 250;
+    player->max_stamina = 250;
     player->gold = 10;
     player->x = 0;
     player->y = 0;
