@@ -6,7 +6,8 @@ char item_names[MAX_ITEMS][MAX_NAME_LEN];
 void load_item_names() {
     static const char *defaults[MAX_ITEMS] = {
         "Пусто", "Дерево", "Камень", "Семена", "Ягода",
-        "Палка", "Гриб", "Яблоко", "Яйцо", "Ткань"
+        "Палка", "Гриб", "Яблоко", "Яйцо", "Ткань", 
+        "Повязка", "Куртка", "Булава"
     };
     for (int i = 0; i < MAX_ITEMS; i++) {
         snprintf(item_names[i], MAX_NAME_LEN, "%s", defaults[i]);
@@ -53,9 +54,12 @@ void create_player() {
     player->max_health = 100;
     player->stamina = 250;
     player->max_stamina = 250;
+    player->attack = 5;
+    player->defense = 2;
     player->gold = 10;
     player->x = 0;
     player->y = 0;
+    player->mace_durability = 100;
     
     for(int i=0; i<INVENTORY_SIZE; i++) player->inventory[i] = 0;
 
@@ -94,15 +98,87 @@ void show_player_card() {
     printf("Инвентарь:\n");
     for (int i = 0; i < INVENTORY_SIZE; i++) {
         int id = player->inventory[i];
-        printf("  Слот %d: [%d] - %s\n", i, id, 
-               (id >= 0 && id < MAX_ITEMS) ? item_names[id] : "Неизвестный предмет");
+        const char *name =
+               (id >= 0 && id < MAX_ITEMS) ? item_names[id] :  "Неизвестный предмет";
+        printf("   %d:  [%d]  %s\n",  i,  id,  name);
+    }
+
+    if (inventory_has_item(ITEM_MACE)) {
+        printf(" :  %d/100\n",  player->mace_durability);
     }
     printf("===========================\n");
 }
 
 void view_inventory() {
     if (player == NULL) { printf("Нет персонажа.\n"); return; }
-    show_player_card(); // Просто выводим карточку, она содержит инвентарь
+    show_player_card();
+}
+
+int inventory_add_item(int item_id) {
+    if (player == NULL || item_id <= ITEM_EMPTY || item_id >= MAX_ITEMS) {
+        return 0;
+    }
+
+    for (int i = 0; i < INVENTORY_SIZE; i++) {
+        if (player->inventory[i] == ITEM_EMPTY) {
+            player->inventory[i] = item_id;
+
+            if (item_id == ITEM_MACE) {
+                player->mace_durability = 100;
+            }
+
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+int inventory_has_item(int item_id) {
+    if (player == NULL) {
+        return 0;
+    }
+
+    for (int i = 0; i < INVENTORY_SIZE; i++) {
+        if (player->inventory[i] == item_id) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+int inventory_remove_item(int item_id) {
+    if (player == NULL) {
+        return 0;
+    }
+
+    for (int i = 0; i < INVENTORY_SIZE; i++) {
+        if (player->inventory[i] == item_id) {
+            player->inventory[i] = ITEM_EMPTY;
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+int player_has_jacket(void) {
+    return inventory_has_item(ITEM_JACKET);
+}
+
+int player_attack_value(void) {
+    if (player == NULL) {
+        return 1;
+    }
+
+    int result = player->attack;
+
+    if (inventory_has_item(ITEM_MACE) && player->mace_durability > 0) {
+        result += 3;
+    }
+
+    return result;
 }
 
 void put_item() {
@@ -171,6 +247,201 @@ void search_item_by_name() {
     if (!found) printf("В рюкзаке данного предмета нет.\n");
 }
 
+static int consume_items(int item_id, int amount) {
+    if (player == NULL || amount <= 0) {
+        return 0;
+    }
+
+    int count = 0;
+    for (int i = 0; i < INVENTORY_SIZE; i++) {
+        if (player->inventory[i] == item_id) {
+            count++;
+        }
+    }
+
+    if (count < amount) {
+        return 0;
+    }
+
+    for (int i = 0; i < INVENTORY_SIZE && amount > 0; i++) {
+        if (player->inventory[i] == item_id) {
+            player->inventory[i] = ITEM_EMPTY;
+            amount--;
+        }
+    }
+
+    return 1;
+}
+
+static int inventory_free_slots(void) {
+    int free_slots = 0;
+
+    if (player == NULL) {
+        return 0;
+    }
+
+    for (int i = 0; i < INVENTORY_SIZE; i++) {
+        if (player->inventory[i] == ITEM_EMPTY) {
+            free_slots++;
+        }
+    }
+
+    return free_slots;
+}
+
+void craft_items() {
+    if (player == NULL) {
+        printf("Нет персонажа.\n");
+        return;
+    }
+
+    printf("\n=== КРАФТ ===\n");
+    printf("[1] 1 Дерево -> 5 Палок\n");
+    printf("[2] 2 Палки + 1 Камень -> Булава\n");
+    printf("[3] 2 Ткани -> Повязка\n");
+    printf("[4] 4 Ткани -> Куртка\n");
+    printf("[0] Назад\n");
+    printf("Выбор: ");
+
+    int choice;
+    if (scanf("%d", &choice) != 1) {
+        clear_stdin();
+        printf("Некорректный ввод.\n");
+        return;
+    }
+    clear_stdin();
+
+    if (choice == 0) {
+        return;
+    }
+
+    int required_slots = 0;
+
+    if (choice == 1) {
+        required_slots = 4; 
+    } else if (choice == 2 || choice == 3 || choice == 4) {
+        required_slots = 1;
+    } else {
+        printf("Неизвестный рецепт.\n");
+        return;
+    }
+
+    if (inventory_free_slots() < required_slots) {
+        printf("Недостаточно свободного места в рюкзаке.\n");
+        return;
+    }
+
+    if (choice == 1) {
+        if (!consume_items(ITEM_WOOD, 1)) {
+            printf("Не хватает дерева.\n");
+            return;
+        }
+
+        for (int i = 0; i < 5; i++) {
+            inventory_add_item(ITEM_STICK);
+        }
+
+        printf("Изготовлено 5 палок.\n");
+    } else if (choice == 2) {
+        if (!inventory_has_item(ITEM_MACE) &&
+            inventory_free_slots() < 1) {
+            printf("Нет места для булавы.\n");
+            return;
+        }
+
+        if (!consume_items(ITEM_STICK, 2) ||
+            !consume_items(ITEM_STONE, 1)) {
+            printf("Для булавы нужны 2 палки и 1 камень.\n");
+            return;
+        }
+
+        if (!inventory_add_item(ITEM_MACE)) {
+            printf("Рюкзак полон.\n");
+            return;
+        }
+
+        printf("Создана булава. Она выдерживает 100 ударов по монстрам.\n");
+    } else if (choice == 3) {
+        if (!consume_items(ITEM_CLOTH, 2)) {
+            printf("Для повязки нужны 2 ткани.\n");
+            return;
+        }
+
+        inventory_add_item(ITEM_BANDAGE);
+        printf("Изготовлена повязка.\n");
+    } else {
+        if (!consume_items(ITEM_CLOTH, 4)) {
+            printf("Для куртки нужны 4 ткани.\n");
+            return;
+        }
+
+        inventory_add_item(ITEM_JACKET);
+        printf("Изготовлена куртка. Она защищает от холода.\n");
+    }
+}
+
+void use_inventory_item() {
+    if (player == NULL) {
+        printf("Нет персонажа.\n");
+        return;
+    }
+
+    int index;
+
+    printf("Введите индекс слота с предметом: ");
+    if (scanf("%d", &index) != 1) {
+        clear_stdin();
+        printf("Некорректный ввод.\n");
+        return;
+    }
+    clear_stdin();
+
+    if (index < 0 || index >= INVENTORY_SIZE ||
+        player->inventory[index] == ITEM_EMPTY) {
+        printf("В этом слоте нет предмета.\n");
+        return;
+    }
+
+    int item_id = player->inventory[index];
+
+    if (item_id == ITEM_APPLE) {
+        player->health += 15;
+        player->stamina += 10;
+    } else if (item_id == ITEM_BERRY) {
+        player->health += 8;
+    } else if (item_id == ITEM_BANDAGE) {
+        player->health += 10;
+    } else if (item_id == ITEM_MUSHROOM) {
+        int effect = rand() % 3;
+
+        if (effect == 0) {
+            player->health += 10;
+            printf("Гриб оказался полезным: +10 HP.\n");
+        } else if (effect == 1) {
+            printf("Гриб не оказал эффекта.\n");
+        } else {
+            player->health -= 10;
+            printf("Гриб оказался ядовитым: -10 HP.\n");
+        }
+    } else {
+        printf("Этот предмет нельзя использовать напрямую.\n");
+        return;
+    }
+
+    if (player->health > player->max_health) {
+        player->health = player->max_health;
+    }
+    if (player->stamina > player->max_stamina) {
+        player->stamina = player->max_stamina;
+    }
+    if (player->health < 0) {
+        player->health = 0;
+    }
+
+    player->inventory[index] = ITEM_EMPTY;
+    printf("Использован предмет: %s.\n", item_names[item_id]);
+}
+
 void write_diary() {
     if (player == NULL) { printf("Нет персонажа.\n"); return; }
     FILE *file = fopen("diary.txt", "a");
@@ -196,11 +467,37 @@ void write_diary() {
     printf("Запись в дневник сохранена.\n");
 }
 
+void append_adventure_diary(
+    int day,
+    int depth,
+    int resources_collected,
+    int monsters_defeated,
+    int emergency
+) {
+    FILE *file = fopen("diary.txt", "a");
+
+    if (file == NULL) {
+        printf("Не удалось записать отчёт о походе в diary.txt.\n");
+        return;
+    }
+
+    fprintf(file, "--- Отчёт о походе ---\n");
+    fprintf(file, "День завершения: %d\n", day);
+    fprintf(file, "Этаж завершения: %d\n", depth);
+    fprintf(file, "Добыто предметов: %d\n", resources_collected);
+    fprintf(file, "Побеждено монстров: %d\n", monsters_defeated);
+    fprintf(file, "Причина завершения: %s\n",
+            emergency ? "обморок / экстренная эвакуация" : "возвращение домой");
+    fprintf(file, "----------------------\n");
+
+    fclose(file);
+}
+
 void count_resources() {
     FILE *input = fopen("input.txt", "r");
     if (!input) { printf("input.txt не найден.\n"); return; }
     
-    char names[MAX_ITEMS][MAX_NAME_LEN]; 
+    char names[MAX_ITEMS][MAX_NAME_LEN];
     int totals[MAX_ITEMS] = {0};
     int count = 0;
     char name[MAX_NAME_LEN];
