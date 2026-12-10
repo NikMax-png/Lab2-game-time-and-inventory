@@ -26,6 +26,7 @@ typedef struct {
 
     int resources_initial;
     int resources_destroyed;
+    int nature_anger;
     int nature_revenge_triggered;
 } GameMap;
 
