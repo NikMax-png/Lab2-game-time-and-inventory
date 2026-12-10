@@ -247,59 +247,114 @@ void search_item_by_name() {
     if (!found) printf("В рюкзаке данного предмета нет.\n");
 }
 
-static int consume_items(int item_id, int amount) {
-    if (player == NULL || amount <= 0) {
+typedef struct {
+    int input_count;
+    int input_ids[3];
+    int input_amounts[3];
+
+    int output_id;
+    int output_amount;
+} Recipe;
+
+static const Recipe recipes[] = {
+    {
+        1, { ITEM_WOOD, 0, 0 }, { 1, 0, 0 },
+        ITEM_STICK, 5
+    },
+    {
+        2, { ITEM_STICK, ITEM_STONE, 0 }, { 2, 1, 0 },
+        ITEM_MACE, 1
+    },
+    {
+        1, { ITEM_CLOTH, 0, 0 }, { 2, 0, 0 },
+        ITEM_BANDAGE, 1
+    },
+    {
+        1, { ITEM_CLOTH, 0, 0 }, { 4, 0, 0 },
+        ITEM_JACKET, 1
+    }
+};
+
+static int inventory_count_item(int item_id) {
+    int count = 0;
+
+    if (player == NULL) {
         return 0;
     }
 
-    int count = 0;
     for (int i = 0; i < INVENTORY_SIZE; i++) {
         if (player->inventory[i] == item_id) {
             count++;
         }
     }
 
-    if (count < amount) {
-        return 0;
-    }
-
-    for (int i = 0; i < INVENTORY_SIZE && amount > 0; i++) {
-        if (player->inventory[i] == item_id) {
-            player->inventory[i] = ITEM_EMPTY;
-            amount--;
-        }
-    }
-
-    return 1;
+    return count;
 }
 
 static int inventory_free_slots(void) {
-    int free_slots = 0;
-
     if (player == NULL) {
         return 0;
     }
 
+    int free_count = 0;
     for (int i = 0; i < INVENTORY_SIZE; i++) {
         if (player->inventory[i] == ITEM_EMPTY) {
-            free_slots++;
+            free_count++;
         }
     }
 
-    return free_slots;
+    return free_count;
 }
 
-void craft_items() {
+static int recipe_can_be_crafted(const Recipe *recipe) {
+    if (recipe == NULL || player == NULL) {
+        return 0;
+    }
+
+    for (int i = 0; i < recipe->input_count; i++) {
+        if (inventory_count_item(recipe->input_ids[i]) <
+            recipe->input_amounts[i]) {
+            return 0;
+        }
+    }
+
+    int slots_after_consumption = inventory_free_slots();
+
+    for (int i = 0; i < recipe->input_count; i++) {
+        slots_after_consumption += recipe->input_amounts[i];
+    }
+
+    return slots_after_consumption >= recipe->output_amount;
+}
+
+void craft_items(void) {
     if (player == NULL) {
         printf("Нет персонажа.\n");
         return;
     }
 
+    int recipe_count = (int)(sizeof(recipes) / sizeof(recipes[0]));
+
     printf("\n=== КРАФТ ===\n");
-    printf("[1] 1 Дерево -> 5 Палок\n");
-    printf("[2] 2 Палки + 1 Камень -> Булава\n");
-    printf("[3] 2 Ткани -> Повязка\n");
-    printf("[4] 4 Ткани -> Куртка\n");
+
+    for (int i = 0; i < recipe_count; i++) {
+        printf("[%d] ", i + 1);
+
+        for (int j = 0; j < recipes[i].input_count; j++) {
+            if (j > 0) {
+                printf(" + ");
+            }
+
+            printf("%d шт. %s",
+                   recipes[i].input_amounts[j],
+                   item_names[recipes[i].input_ids[j]]);
+        }
+
+        printf(" ->%d шт. %s\n",
+               recipes[i].output_amount,
+               item_names[recipes[i].output_id]);
+    }
+
     printf("[0] Назад\n");
     printf("Выбор: ");
 
@@ -315,68 +370,39 @@ void craft_items() {
         return;
     }
 
-    int required_slots = 0;
-
-    if (choice == 1) {
-        required_slots = 4; 
-    } else if (choice == 2 || choice == 3 || choice == 4) {
-        required_slots = 1;
-    } else {
+    if (choice < 1 || choice > recipe_count) {
         printf("Неизвестный рецепт.\n");
         return;
     }
 
-    if (inventory_free_slots() < required_slots) {
-        printf("Недостаточно свободного места в рюкзаке.\n");
+    const Recipe *recipe = &recipes[choice - 1];
+
+    if (!recipe_can_be_crafted(recipe)) {
+        printf("Не хватает ингредиентов или места в рюкзаке.\n");
         return;
     }
 
-    if (choice == 1) {
-        if (!consume_items(ITEM_WOOD, 1)) {
-            printf("Не хватает дерева.\n");
+    // Сначала проверка пройдёт, а потом списываем все компоненты.
+    for (int i = 0; i < recipe->input_count; i++) {
+        for (int n = 0; n < recipe->input_amounts[i]; n++) {
+            inventory_remove_item(recipe->input_ids[i]);
+        }
+    }
+
+    for (int i = 0; i < recipe->output_amount; i++) {
+        if (!inventory_add_item(recipe->output_id)) {
+
+            printf("Не удалось поместить результат в рюкзак.\n");
             return;
         }
+    }
 
-        for (int i = 0; i < 5; i++) {
-            inventory_add_item(ITEM_STICK);
-        }
+    printf("Создано: %d × %s.\n",
+           recipe->output_amount,
+           item_names[recipe->output_id]);
 
-        printf("Изготовлено 5 палок.\n");
-    } else if (choice == 2) {
-        if (!inventory_has_item(ITEM_MACE) &&
-            inventory_free_slots() < 1) {
-            printf("Нет места для булавы.\n");
-            return;
-        }
-
-        if (!consume_items(ITEM_STICK, 2) ||
-            !consume_items(ITEM_STONE, 1)) {
-            printf("Для булавы нужны 2 палки и 1 камень.\n");
-            return;
-        }
-
-        if (!inventory_add_item(ITEM_MACE)) {
-            printf("Рюкзак полон.\n");
-            return;
-        }
-
-        printf("Создана булава. Она выдерживает 100 ударов по монстрам.\n");
-    } else if (choice == 3) {
-        if (!consume_items(ITEM_CLOTH, 2)) {
-            printf("Для повязки нужны 2 ткани.\n");
-            return;
-        }
-
-        inventory_add_item(ITEM_BANDAGE);
-        printf("Изготовлена повязка.\n");
-    } else {
-        if (!consume_items(ITEM_CLOTH, 4)) {
-            printf("Для куртки нужны 4 ткани.\n");
-            return;
-        }
-
-        inventory_add_item(ITEM_JACKET);
-        printf("Изготовлена куртка. Она защищает от холода.\n");
+    if (recipe->output_id == ITEM_MACE) {
+        printf("Булава выдерживает 100 ударов по монстрам.\n");
     }
 }
 
