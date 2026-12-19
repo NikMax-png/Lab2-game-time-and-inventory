@@ -1,4 +1,5 @@
 #include "player.h"
+#include "stats.h"
 
 Player* player = NULL;
 char item_names[MAX_ITEMS][MAX_NAME_LEN];
@@ -36,6 +37,8 @@ void create_player() {
             return;
         }
         printf("Освобождение памяти по адресу: %p\n", (void*)player);
+        stats_print();
+        stats_commit_session();
         free(player);
         player = NULL;
     }
@@ -45,6 +48,14 @@ void create_player() {
         printf("Ошибка выделения памяти!\n");
         return;
     }
+
+    memset(&player->stats,  0,  sizeof(player->stats));
+    for (int i = 0; i < ACHIEVEMENT_COUNT; i++) {
+        player->achievements[i] = 0;
+    }
+    player->menu_seen_mask = 0;
+    player->stats.best_floor_seconds = -1;
+    stats_start_session();
 
     printf("Введите имя героя: ");
     read_line(player->name, MAX_NAME_LEN);
@@ -62,19 +73,24 @@ void create_player() {
     player->mace_durability = 100;
     
     for(int i=0; i<INVENTORY_SIZE; i++) player->inventory[i] = 0;
+    
+    achievement_unlock(ACH_HELLO_WORLD);
 
     printf("Персонаж %s создан.\n", player->name);
 }
 
-void delete_player() {
-    if (player != NULL) {
-        printf("Удаление персонажа %s...\n", player->name);
-        printf("Освобождение памяти по адресу: %p\n", (void*)player);
-        free(player);
-        player = NULL;
-    } else {
+void delete_player(void) {
+    if (player == NULL) {
         printf("Нет персонажа для удаления.\n");
+        return;
     }
+
+    stats_commit_session();
+    stats_print();
+
+    printf("Удаление персонажа %s.\n", player->name);
+    free(player);
+    player = NULL;
 }
 
 void show_player_card() {
@@ -127,6 +143,7 @@ int inventory_add_item(int item_id) {
                 player->mace_durability = 100;
             }
 
+            stats_record_item(item_id);
             return 1;
         }
     }
