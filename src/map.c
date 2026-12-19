@@ -1,5 +1,6 @@
 #include "map.h"
 #include "utils.h"
+#include "stats.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -217,11 +218,10 @@ static GameMap *generate_floor(int depth,  int medkit_bonus) {
         }
     }
 
-    /*      . */
     player->x = 1 + rand() % (map->width - 2);
     player->y = 1 + rand() % (map->height - 2);
 
-    /*       Q. */
+    
     int up_x;
     int up_y;
 
@@ -283,8 +283,10 @@ static GameMap *generate_floor(int depth,  int medkit_bonus) {
         }
     }
 
+    stats_record_floor_enter(depth);
     return map;
 }
+
 // INPUT
 
 static char input_phase(void) {
@@ -312,7 +314,6 @@ static int stamina_cost(int base_cost) {
     }
 
     if (global_weather.temperature < 5 && !player_has_jacket()) {
-        /* 1,75 × cost, округление вверх. */
         cost = (cost * 7 + 3) / 4;
     }
 
@@ -394,6 +395,7 @@ static void maybe_spawn_ents(GameMap *map) {
     }
 
     printf("Гнев природы! Появились Энты: %d.\n", spawned);
+    stats_record_nature_wrath();
 }
 
 static int calculate_damage(int attack, int defense) {
@@ -458,6 +460,7 @@ static int interact_with_entity(
         int hero_damage =
             calculate_damage(player_attack_value(), entity->defense);
         entity->hp -= hero_damage;
+        stats_record_damage_dealt(hero_damage);
 
         if (inventory_has_item(ITEM_MACE) && player->mace_durability > 0) {
             player->mace_durability--;
@@ -481,7 +484,7 @@ static int interact_with_entity(
                 int loot = (rand() % 2 == 0) ? ITEM_MUSHROOM : ITEM_CLOTH;
                 add_item_to_inventory(state, loot);
             }
-
+            stats_record_monster_kill(entity->type == ENTITY_ENT);
             snprintf(state->last_event, sizeof(state->last_event),
                      "Противник побеждён: +%d золота.", reward);
 
@@ -496,6 +499,7 @@ static int interact_with_entity(
         int monster_damage =
             calculate_damage(entity->attack, player->defense);
         player->health -= monster_damage;
+        stats_record_damage_received(monster_damage);
 
         snprintf(state->last_event, sizeof(state->last_event),
                  "Вы нанесли %d урона и получили %d урона.",
@@ -524,6 +528,8 @@ static int interact_with_entity(
         }
 
         remove_entity(map, entity);
+        stats_record_medkit();
+        stats_record_step();
         set_event(state, "Подобрана аптечка: восстановлены здоровье и силы.");
         return 0;
     }
@@ -531,6 +537,8 @@ static int interact_with_entity(
     if (entity->type == ENTITY_PIT) {
         player->x = entity->x;
         player->y = entity->y;
+        stats_record_pit();
+        stats_record_step();
         spend_stamina(stamina_cost(10));
         set_event(state, "Вы вошли в яму и потеряли 10 ед. выносливости.");
         return player->stamina <= 0;
@@ -570,6 +578,7 @@ static UpdateResult update_phase(
 
     if (!inside_map(new_x, new_y, map->width, map->height) ||
         map->grid[new_y][new_x] == '#') {
+        stats_record_wall_attempt();
         set_event(state, "Стена или край карты.");
         return UPDATE_CONTINUE;
     }
@@ -594,6 +603,8 @@ static UpdateResult update_phase(
         int reward = BASE_REWARD_MULTIPLIER * map->floors_completed;
         player->gold += reward;
 
+        stats_record_step();
+        stats_record_floor_complete();
         spend_stamina(stamina_cost(1));
         update_time(1);
 
@@ -607,9 +618,9 @@ static UpdateResult update_phase(
         return UPDATE_NEXT_FLOOR;
     }
 
-    /* Пустая клетка или лестница U: обычный шаг. */
     player->x = new_x;
     player->y = new_y;
+    stats_record_step();
     spend_stamina(stamina_cost(1));
 
     if (player->stamina <= 0) {
@@ -692,7 +703,7 @@ void end_adventure(GameMap *map, int emergency) {
         player->health = player->max_health;
         player->stamina = player->max_stamina;
     }
-
+    stats_record_home_return();
     printf("\n*** ОБМОРОК ***\n");
     printf("Вы упали без сил! Спасатели забрали половину золота.\n");
 }
@@ -728,12 +739,6 @@ void start_adventure(void) {
     int emergency = 0;
     int finished = 0;
 
-    /*
-     * Игровой цикл:
-     * Input — читаем команду;
-     * Update — считаем ход и обрабатываем его;
-     * Render — рисуем новое состояние.
-     */
     while (!finished) {
         if (player->health <= 0 || player->stamina <= 0 ||
             (current_hour >= 2 && current_hour < 8)) {
