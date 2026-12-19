@@ -1,13 +1,24 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 #include "utils.h"
 #include "player.h"
+#include "stats.h"
 #include "map.h"
+
+#define DEFAULT_SAVE_FILE "save.txt"
+
+static void mark_numeric_menu_option(int choice) {
+    if (choice >= 1 && choice <= 15) {
+        achievement_mark_menu_option(choice - 1);
+    }
+}
 
 static void run_menu(void) {
     int choice;
+    char line[256];
 
     load_item_names();
     generate_new_weather();
@@ -46,18 +57,52 @@ static void run_menu(void) {
         printf("[13] Отправиться в приключение\n");
         printf("[14] Использовать предмет\n");
         printf("[15] Скрафтить предмет\n");
+        printf("[S] Сохранить персонажа\n");
+        printf("[L] Загрузить персонажа\n");
+        printf("[P] Показать статистику\n");
         printf("Выбор: ");
 
-        if (scanf("%d", &choice) != 1) {
-            clear_stdin();
+        if (fgets(line, sizeof(line), stdin) == NULL) {
+            break;
+        }
+
+        if (line[0] == 's' || line[0] == 'S') {
+            achievement_mark_menu_option(15);
+            save_game(DEFAULT_SAVE_FILE);
             continue;
         }
-        clear_stdin();
+
+        if (line[0] == 'l' || line[0] == 'L') {
+            achievement_mark_menu_option(16);
+            load_game(DEFAULT_SAVE_FILE);
+            continue;
+        }
+
+        if (line[0] == 'p' || line[0] == 'P') {
+            achievement_mark_menu_option(17);
+            stats_print();
+            continue;
+        }
+
+        char *end = NULL;
+        long parsed = strtol(line, &end, 10);
+
+        if (end == line) {
+            printf("Неверный пункт меню.\n");
+            continue;
+        }
+
+        int choice = (int)parsed;
+
+        if (choice == 0) {
+            delete_player();
+            printf("До свидания!\n");
+            return;
+        }
+
+        mark_numeric_menu_option(choice);
+
         switch (choice) {
-            case 0:
-                delete_player();
-                printf("До свидания!\n");
-                return;
             case 1:
                 create_player();
                 break;
@@ -136,8 +181,17 @@ static void run_menu(void) {
     }
 }
 
-int main(void) {
+int main(int argc, char **argv) {
     srand((unsigned)time(NULL));
+
+    load_item_names();
+
+    if (argc >= 2) {
+        if (!load_game(argv[1])) {
+            printf("Продолжаю запуск без загруженного персонажа.\n");
+        }
+    }
+
     run_menu();
     return 0;
 }
