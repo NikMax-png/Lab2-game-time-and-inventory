@@ -2,6 +2,7 @@
 #define PLAYER_H
 
 #include "utils.h"
+#include "stats.h"
 
 #define MAX_NAME_LEN 64
 #define INVENTORY_SIZE 10
@@ -36,6 +37,9 @@ typedef struct {
     int defense;
     int inventory[INVENTORY_SIZE];
     int mace_durability;
+    Stats stats;
+    int achievements[ACHIEVEMENT_COUNT];
+    unsigned int menu_seen_mask;
 } Player;
 
 extern Player* player;
@@ -65,6 +69,8 @@ void append_adventure_diary(
     int monsters_defeated,
     int emergency
 );
+int save_game(const char *filename);
+int load_game(const char *filename);
 
 extern char item_names[MAX_ITEMS][MAX_NAME_LEN];
 
